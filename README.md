@@ -14,8 +14,8 @@ Add `--json` for machine-readable output or `--missing` to list possibly missing
 
 1. Split the answer into sentences, and split on `and` when both sides have at least three content words.
 2. Score each claim by the share of its normalized, stemmed content words found in the best-matching reference sentence. On a tie, prefer a sentence containing the claim's numbers.
-3. Scores below `0.45` are `unsupported`. At `0.45` or above, differing numeric values (when both sides have numbers) or a negation mismatch give `contradicted`.
-4. For the remaining claims, a missing `all`, `every`, or `always` gives `partial`. Otherwise, scores of `0.75` or higher are `supported` and the rest are `partial`.
+3. Scores below `0.45` are `unsupported`. At `0.45` or above, a number outside the reference sentence's numeric values (when both sides have numbers), a negation mismatch, or a conflicting defective-item shipping charge gives `contradicted`.
+4. For the remaining claims, dropping an `only for` restriction or adding `all`, `every`, or `always` without a match gives `partial`. Otherwise, scores of `0.75` or higher are `supported` and the rest are `partial`.
 5. The overall label is the shared verdict, `mixed` when verdicts differ, or `unsupported` when there are no claims.
 
 ## Where it gets things wrong
@@ -25,3 +25,4 @@ Add `--json` for machine-readable output or `--missing` to list possibly missing
 - Each claim uses one reference sentence, so evidence spread across multiple sentences can be missed. The `--missing` flag can also list facts irrelevant to the customer's question.
 
 ## One thing I'd change
+The checker only matches the policy's exact words, so "Final sale items are non-returnable" is wrongly marked contradicted even though it's true. I'd add synonym and negation-prefix normalization first, then try an embedding or NLI model as a second 
