@@ -36,6 +36,23 @@ class GroundedExamplesTest(unittest.TestCase):
     def test_offtopic(self):
         self.assert_example("offtopic.txt", ["unsupported"], "unsupported")
 
+    def test_defective_item_shipping_charge(self):
+        claims, overall = check(self.reference, "Customers pay for return shipping on defective items.")
+        self.assertEqual((claims[0]["verdict"], overall), ("contradicted", "contradicted"))
+
+    def test_omitted_shipping_restriction(self):
+        claims, overall = check(self.reference, "Return shipping is free.")
+        self.assertEqual((claims[0]["verdict"], overall), ("partial", "partial"))
+
+    def test_non_returnable_paraphrase(self):
+        claims, overall = check(self.reference, "Final sale items are non-returnable.")
+        self.assertEqual((claims[0]["verdict"], overall), ("supported", "supported"))
+
+    def test_claim_with_subset_of_reference_numbers(self):
+        reference = "Orders over 50 dollars ship free within 3 days."
+        claims, overall = check(reference, "Orders ship within 3 days.")
+        self.assertEqual((claims[0]["verdict"], overall), ("supported", "supported"))
+
     def test_free_shipping_overgeneralization(self):
         claims, overall = check(self.reference, "Return shipping is free for all returns.")
         self.assertEqual(overall, "partial")

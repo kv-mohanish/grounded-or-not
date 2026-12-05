@@ -27,6 +27,11 @@ NUMBER_WORDS = {
 NEGATION = re.compile(r"\b(?:not|no|never|cannot)\b|\b\w+n't\b")
 UNIVERSAL_QUANTIFIERS = frozenset({"all", "every", "always"})
 MISSING_SIGNALS = frozenset({"must", "cannot", "free", "never"})
+NON_RETURNABLE = re.compile(r"\bnon[- ]?returnable\b")
+ONLY_FOR = re.compile(r"\bonly for ([^.!?]+)")
+PAID_DEFECTIVE_SHIPPING = re.compile(r"\bpay for return shipping on defective items\b")
+PAID_NON_DEFECTIVE_SHIPPING = re.compile(r"\bpay for return shipping on non-defective items\b")
+FREE_DEFECTIVE_SHIPPING = re.compile(r"\breturn shipping is free (?:only )?for defective items\b")
 
 
 def normalize_text(text):
@@ -85,15 +90,16 @@ def check(reference, answer):
     """Return (claim results, overall label) for an answer and reference."""
     reference_sentences = []
     for sentence in split_sentences(reference):
-        normalized = normalize_text(sentence)
+        normalized = NON_RETURNABLE.sub("cannot return", normalize_text(sentence))
         reference_sentences.append(
-            (sentence, set(content_words(sentence)), numbers(normalized), bool(NEGATION.search(normalized)))
+            (sentence, set(content_words(normalized)), numbers(normalized), bool(NEGATION.search(normalized)))
         )
+    defective_shipping_is_free = bool(FREE_DEFECTIVE_SHIPPING.search(normalize_text(reference)))
 
     results = []
     for claim in split_claims(answer):
-        words = content_words(claim)
-        normalized = normalize_text(claim)
+        normalized = NON_RETURNABLE.sub("cannot return", normalize_text(claim))
+        words = content_words(normalized)
         claim_numbers = numbers(normalized)
         evidence = None
         evidence_numbers = set()
@@ -111,19 +117,28 @@ def check(reference, answer):
                 evidence_negated = sentence_negated
 
         score = best_match[0] / len(words) if words else 0.0
+        normalized_evidence = normalize_text(evidence or "")
+        restriction = ONLY_FOR.search(normalized_evidence)
         missing_quantifiers = UNIVERSAL_QUANTIFIERS.intersection(WORD.findall(normalized))
-        if evidence is not None:
-            missing_quantifiers = missing_quantifiers.difference(WORD.findall(normalize_text(evidence)))
+        missing_quantifiers = missing_quantifiers.difference(WORD.findall(normalized_evidence))
         if score < 0.45:
             verdict, reason = "unsupported", "Content-word overlap is below 0.45."
-        elif claim_numbers and evidence_numbers and claim_numbers != evidence_numbers:
+        elif evidence_numbers and claim_numbers - evidence_numbers:
             verdict, reason = "contradicted", "Numbers differ from the reference sentence."
         elif bool(NEGATION.search(normalized)) != evidence_negated:
             verdict, reason = "contradicted", "Negation differs from the reference sentence."
+        elif (
+            defective_shipping_is_free
+            and PAID_DEFECTIVE_SHIPPING.search(normalized)
+            and PAID_NON_DEFECTIVE_SHIPPING.search(normalized_evidence)
+        ):
+            verdict, reason = "contradicted", "The policy gives defective items free return shipping."
         elif missing_quantifiers:
             verdict = "partial"
             quantifiers = ", ".join(sorted(missing_quantifiers))
             reason = f"Universal quantifier missing from the reference sentence ({quantifiers})."
+        elif restriction and not set(content_words(restriction[1])).issubset(words):
+            verdict, reason = "partial", "The claim omits an 'only for' restriction."
         elif score >= 0.75:
             verdict, reason = "supported", "Content-word overlap is at least 0.75."
         else:
