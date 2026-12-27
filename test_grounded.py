@@ -77,3 +77,14 @@ class GroundedExamplesTest(unittest.TestCase):
             "Refunds are issued within 5 business days after we receive the returned item.",
             "Return shipping is free only for defective items.",
         ])
+
+    def test_number_without_evidence(self):
+        claims, overall = check("Eligible orders receive free shipping.", "Eligible orders receive free shipping for 99 days.")
+        self.assertNotEqual(overall, "supported")
+
+    def test_repeated_words_do_not_inflate_support(self):
+        claims, overall = check("The order ships free.", "Order order order order order ships free to Mars.")
+        self.assertLess(claims[0]["score"], 0.8)
+
+    def test_empty_reference(self):
+        self.assertEqual(check("", "Orders ship free.")[1], "unsupported")
