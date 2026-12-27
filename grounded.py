@@ -99,7 +99,7 @@ def check(reference, answer):
     results = []
     for claim in split_claims(answer):
         normalized = NON_RETURNABLE.sub("cannot return", normalize_text(claim))
-        words = content_words(normalized)
+        words = set(content_words(normalized))
         claim_numbers = numbers(normalized)
         evidence = None
         evidence_numbers = set()
@@ -123,6 +123,8 @@ def check(reference, answer):
         missing_quantifiers = missing_quantifiers.difference(WORD.findall(normalized_evidence))
         if score < 0.45:
             verdict, reason = "unsupported", "Content-word overlap is below 0.45."
+        elif claim_numbers and not evidence_numbers:
+            verdict, reason = "partial", "The claim introduces a number not stated by the reference sentence."
         elif evidence_numbers and claim_numbers - evidence_numbers:
             verdict, reason = "contradicted", "Numbers differ from the reference sentence."
         elif bool(NEGATION.search(normalized)) != evidence_negated:
